@@ -529,11 +529,9 @@
             return t + (isFinite(n) && n > 0 ? n : 0);
           }, 0);
         }, 0);
-        /* الصفر ما بيتعرضش: الصفحة ما تبدأش بـ"0 تحميل". الخانة تظهر أول ما يبقى فيه تحميل حقيقي. */
-        if (total > 0) {
-          out.textContent = new Intl.NumberFormat('en-US').format(total);
-          cell.hidden = false;
-        }
+        /* الصفر رقم حقيقي وبيتعرض زي أي رقم: الخانة تظهر دايمًا لو الطلب نجح، ولو فشل تفضل مخفية. */
+        out.textContent = new Intl.NumberFormat('en-US').format(total);
+        cell.hidden = false;
       })
       .catch(function () { /* الخانة تفضل مخفية */ });
   })();
