@@ -298,7 +298,7 @@
       <p class="tagline">القرآن والأذكار والأدعية ومواقيت الصلاة في تطبيق واحد، يفضل معاك على طول.</p>
 
       <div class="cta" id="download">
-        <a class="btn btn-gold btn-lg" href="https://github.com/owhada7/malath/releases/latest/download/Malath.apk" data-download-link>
+        <a class="btn btn-gold btn-lg" href="https://github.com/malath-quran/app/releases/latest/download/Malath.apk" data-download-link>
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/>
           </svg>
@@ -489,7 +489,7 @@
     </div>
     <h2>خُده معاك</h2>
     <p>مَلَاذٍ مجاني وبدون إعلانات، وهدفنا إنه يفضل صدقة جارية لكل اللي يستخدمه.</p>
-    <a class="btn btn-gold btn-lg" href="https://github.com/owhada7/malath/releases/latest/download/Malath.apk" data-download-link>
+    <a class="btn btn-gold btn-lg" href="https://github.com/malath-quran/app/releases/latest/download/Malath.apk" data-download-link>
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/>
       </svg>
@@ -512,24 +512,31 @@
      - لو الطلب فشل أو الإجابة مش مفهومة، الخانة تفضل مخفية. مفيش رقم بيتخترع.
      - الحد المجاني لـ GitHub API: 60 طلب في الساعة لكل IP، فالخانة ممكن تختفي وقت الزحمة. */
   (function () {
-    var REPO = 'owhada7/malath';
+    /* الملف بقى في مستودع مالاذ الجديد، والتحميلات القديمة لسه في المستودع الأول،
+       فالمجموع بيجمع الاتنين عشان الرقم يفضل حقيقي ويزيد مع كل تحميل جديد. */
+    var REPOS = ['malath-quran/app', 'owhada7/malath'];
     var cell = document.getElementById('downloadsCell');
     var out = document.getElementById('downloadsValue');
-    if (!cell || !out || !REPO) return;
+    if (!cell || !out) return;
 
-    fetch('https://api.github.com/repos/' + REPO + '/releases?per_page=100', {
-      headers: { 'Accept': 'application/vnd.github+json' }
-    })
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (list) {
-        if (!Array.isArray(list)) throw new Error('unexpected payload');
-        var total = list.reduce(function (sum, rel) {
-          var assets = (rel && rel.assets) || [];
-          return sum + assets.reduce(function (t, a) {
-            var n = Number(a && a.download_count);
-            return t + (isFinite(n) && n > 0 ? n : 0);
-          }, 0);
-        }, 0);
+    Promise.all(REPOS.map(function (repo) {
+      return fetch('https://api.github.com/repos/' + repo + '/releases?per_page=100', {
+        headers: { 'Accept': 'application/vnd.github+json' }
+      })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (list) { if (!Array.isArray(list)) throw new Error('unexpected payload'); return list; });
+    }))
+      .then(function (lists) {
+        var total = 0;
+        lists.forEach(function (list) {
+          list.forEach(function (rel) {
+            var assets = (rel && rel.assets) || [];
+            assets.forEach(function (a) {
+              var n = Number(a && a.download_count);
+              if (isFinite(n) && n > 0) total += n;
+            });
+          });
+        });
         /* الصفر رقم حقيقي وبيتعرض زي أي رقم: الخانة تظهر دايمًا لو الطلب نجح، ولو فشل تفضل مخفية. */
         out.textContent = new Intl.NumberFormat('en-US').format(total);
         cell.hidden = false;
