@@ -529,8 +529,11 @@
             return t + (isFinite(n) && n > 0 ? n : 0);
           }, 0);
         }, 0);
-        out.textContent = new Intl.NumberFormat('en-US').format(total);
-        cell.hidden = false;
+        /* الصفر ما بيتعرضش: الصفحة ما تبدأش بـ"0 تحميل". الخانة تظهر أول ما يبقى فيه تحميل حقيقي. */
+        if (total > 0) {
+          out.textContent = new Intl.NumberFormat('en-US').format(total);
+          cell.hidden = false;
+        }
       })
       .catch(function () { /* الخانة تفضل مخفية */ });
   })();
