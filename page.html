@@ -241,6 +241,17 @@
   }
   .closing p{color:var(--ink-soft);margin:0 auto 1.5rem;max-width:44ch;font-size:.95rem}
   .closing .btn{max-width:420px;margin-inline:auto}
+  .count-band{
+    margin:1.5rem auto 0;max-width:420px;
+    display:flex;align-items:center;justify-content:center;gap:.6rem;
+    padding:.85rem 1.1rem;border:1px solid var(--line);border-radius:16px;
+    background:rgba(201,164,76,.10);
+  }
+  .count-band .lbl{font-size:.95rem;color:var(--ink-soft)}
+  .count-band .num{
+    font-family:"Reem Kufi",Amiri,serif;font-weight:600;font-size:1.5rem;
+    line-height:1.4;color:var(--green);
+  }
 
   footer{
     background:var(--green-deep);color:#B9B29C;
@@ -502,6 +513,10 @@
       </svg>
       نزّل التطبيق · 122.6 ميجا
     </a>
+    <div class="count-band" id="countBand" hidden>
+      <span class="lbl">عدد التحميلات</span>
+      <span class="num" id="countValue">0</span>
+    </div>
   </div>
 </div>
 
@@ -513,42 +528,62 @@
 </footer>
 
 <script>
-  /* عدد التحميلات: بيتقرأ من GitHub Releases API وقت فتح الصفحة.
-     - سيبه فاضي دلوقتي: الخانة بتفضل مخفية لحد ما يتحط اسم المستودع وييجي رقم حقيقي.
-     - لما الحساب يتعمل، اكتب هنا "owner/repo" بس، مثال: REPO = 'youssief/malath';
-     - لو الطلب فشل أو الإجابة مش مفهومة، الخانة تفضل مخفية. مفيش رقم بيتخترع.
-     - الحد المجاني لـ GitHub API: 60 طلب في الساعة لكل IP، فالخانة ممكن تختفي وقت الزحمة. */
+  /* عدّاد التحميلات: رقم واحد بيتقرأ من Firebase Realtime Database (مشروع malath-quran).
+     - بيزيد واحد كل ما حد يدوس على زرار التحميل.
+     - لو القراءة فشلت، العدّاد بيفضل مخفي: مفيش رقم بيتخترع.
+     - قواعد السيرفر بتمنع أي كتابة غير زيادة واحد على الرقم الحالي. */
   (function () {
-    /* الملف بقى في مستودع مالاذ الجديد، والتحميلات القديمة لسه في المستودع الأول،
-       فالمجموع بيجمع الاتنين عشان الرقم يفضل حقيقي ويزيد مع كل تحميل جديد. */
-    var REPOS = ['malath-quran/app', 'owhada7/malath'];
+    var DB = 'https://malath-quran-default-rtdb.europe-west1.firebasedatabase.app/downloads/count.json';
+    var band = document.getElementById('countBand');
+    var val = document.getElementById('countValue');
     var cell = document.getElementById('downloadsCell');
-    var out = document.getElementById('downloadsValue');
-    if (!cell || !out) return;
+    var specVal = document.getElementById('downloadsValue');
 
-    Promise.all(REPOS.map(function (repo) {
-      return fetch('https://api.github.com/repos/' + repo + '/releases?per_page=100', {
-        headers: { 'Accept': 'application/vnd.github+json' }
-      })
-        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(function (list) { if (!Array.isArray(list)) throw new Error('unexpected payload'); return list; });
-    }))
-      .then(function (lists) {
-        var total = 0;
-        lists.forEach(function (list) {
-          list.forEach(function (rel) {
-            var assets = (rel && rel.assets) || [];
-            assets.forEach(function (a) {
-              var n = Number(a && a.download_count);
-              if (isFinite(n) && n > 0) total += n;
+    function fmt(n) {
+      try { return new Intl.NumberFormat('en-US').format(n); } catch (e) { return String(n); }
+    }
+    function show(n) {
+      if (typeof n !== 'number' || !isFinite(n) || n < 0) return;
+      var t = fmt(n);
+      if (val) val.textContent = t;
+      if (specVal) specVal.textContent = t;
+      if (band) band.hidden = false;
+      if (cell) cell.hidden = false;
+    }
+    function read() {
+      return fetch(DB, { cache: 'no-store' }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      });
+    }
+    read().then(function (v) { show(v === null ? 0 : v); }).catch(function () { /* يفضل مخفي */ });
+
+    function bump(tries) {
+      tries = tries || 0;
+      if (tries > 3) return;
+      fetch(DB, { cache: 'no-store', headers: { 'X-Firebase-ETag': 'true' } })
+        .then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          var etag = r.headers.get('ETag');
+          return r.json().then(function (cur) {
+            var n = (typeof cur === 'number' ? cur : 0) + 1;
+            var h = { 'Content-Type': 'application/json' };
+            if (etag) h['if-match'] = etag;
+            return fetch(DB, { method: 'PUT', headers: h, body: JSON.stringify(n) }).then(function (p) {
+              if (p.ok) { show(n); return; }
+              bump(tries + 1);
             });
           });
-        });
-        /* الصفر رقم حقيقي وبيتعرض زي أي رقم: الخانة تظهر دايمًا لو الطلب نجح، ولو فشل تفضل مخفية. */
-        out.textContent = new Intl.NumberFormat('en-US').format(total);
-        cell.hidden = false;
-      })
-      .catch(function () { /* الخانة تفضل مخفية */ });
+        })
+        .catch(function () { bump(tries + 1); });
+    }
+    document.addEventListener('click', function (ev) {
+      var t = ev.target;
+      while (t && t !== document) {
+        if (t.getAttribute && t.hasAttribute('data-download-link')) { bump(0); return; }
+        t = t.parentNode;
+      }
+    }, true);
   })();
 </script>
 
